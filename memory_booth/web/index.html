@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="Memory Booth — A little space to capture big memories. Capture moments, share smiles, and keep memories.">
+  <meta name="theme-color" content="#FFF4E8">
+  <title>Memory Booth</title>
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <style>
+    html, body { margin: 0; height: 100%; background: #FFF4E8; }
+    #loading {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: #FFF4E8; z-index: 10; transition: opacity .35s ease;
+    }
+    #loading.hide { opacity: 0; pointer-events: none; }
+    #loading span {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 3px solid rgba(107,31,53,.18); border-top-color: #6B1F35;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+  <script>
+    window.downloadBytes = function (bytes, name, mime) {
+      const blob = new Blob([bytes], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+    };
+    // Lets the user pick an image file; resolves to a Uint8Array, or null if cancelled.
+    window.pickImageBytes = function () {
+      return new Promise(function (resolve) {
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.style.display = 'none';
+        document.body.appendChild(input);
+        var settled = false;
+        function finish(v) { if (settled) return; settled = true; input.remove(); resolve(v); }
+        input.addEventListener('change', async function () {
+          var f = input.files && input.files[0];
+          if (!f) return finish(null);
+          try { finish(new Uint8Array(await f.arrayBuffer())); } catch (e) { finish(null); }
+        });
+        input.addEventListener('cancel', function () { finish(null); });
+        input.click();
+      });
+    };
+    window.shareBytes = async function (bytes, name, mime) {
+      try {
+        const file = new File([bytes], name, { type: mime });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'Memory Booth — Memory Strip' });
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    };
+    // Applies CSS filter to active camera <video> elements inside Flutter Web platform views (including shadow DOMs).
+    (function () {
+      var activeFilter = 'none';
+      var activeTrackId = null;
+      var observer = null;
+      function findVideos(root, out) {
+        if (!root || !root.querySelectorAll) return;
+        var videos = root.querySelectorAll('video');
+        for (var i = 0; i < videos.length; i++) out.push(videos[i]);
+        var all = root.querySelectorAll('*');
+        for (var j = 0; j < all.length; j++) {
+          if (all[j].shadowRoot) findVideos(all[j].shadowRoot, out);
+        }
+      }
+      function videoHasTrack(v, trackId) {
+        if (!trackId) return true;
+        if (!v || !v.srcObject || !v.srcObject.getVideoTracks) return false;
+        var tracks = v.srcObject.getVideoTracks();
+        for (var i = 0; i < tracks.length; i++) {
+          if (tracks[i].id === trackId) return true;
+        }
+        return false;
+      }
+      function applyToVideos() {
+        var videos = [];
+        findVideos(document, videos);
+        for (var i = 0; i < videos.length; i++) {
+          var v = videos[i];
+          var css = videoHasTrack(v, activeTrackId) ? activeFilter : 'none';
+          v.style.filter = css;
+          v.style.webkitFilter = css;
+        }
+      }
+      function ensureObserver() {
+        if (observer || !document.body) return;
+        observer = new MutationObserver(function () {
+          if (activeFilter !== 'none') applyToVideos();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+      }
+      window.setCameraVideoFilter = function (cssFilter, trackId) {
+        activeFilter = cssFilter || 'none';
+        activeTrackId = (trackId && trackId.length > 0) ? trackId : null;
+        applyToVideos();
+        if (activeFilter !== 'none') {
+          ensureObserver();
+          setTimeout(applyToVideos, 150);
+          setTimeout(applyToVideos, 500);
+        }
+      };
+      // Captures the current raw frame from the <video> playing trackId onto an offscreen canvas (cross-browser, Safari-safe).
+      window.captureStreamVideoFrame = function (trackId, mirror) {
+        return new Promise(function (resolve) {
+          var videos = [];
+          findVideos(document, videos);
+          var target = null;
+          for (var i = 0; i < videos.length; i++) {
+            var v = videos[i];
+            if (videoHasTrack(v, trackId) && v.videoWidth > 0 && v.videoHeight > 0) {
+              target = v;
+              break;
+            }
+          }
+          if (!target) return resolve(null);
+          try {
+            var w = target.videoWidth;
+            var h = target.videoHeight;
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(null);
+            if (mirror) {
+              ctx.translate(w, 0);
+              ctx.scale(-1, 1);
+            }
+            ctx.drawImage(target, 0, 0, w, h);
+            canvas.toBlob(async function (blob) {
+              if (!blob) return resolve(null);
+              try {
+                resolve(new Uint8Array(await blob.arrayBuffer()));
+              } catch (e) {
+                resolve(null);
+              }
+            }, 'image/png');
+          } catch (e) {
+            resolve(null);
+          }
+        });
+      };
+    })();
+  </script>
+</head>
+<body>
+  <div id="loading"><span></span></div>
+  <script>
+    // Hide the splash as soon as Flutter paints its first frame; hard cap at 8s so it can never stick.
+    (function () {
+      var el = document.getElementById('loading');
+      function done() {
+        if (!el) return;
+        el.classList.add('hide');
+        setTimeout(function () { if (el) { el.remove(); el = null; } }, 400);
+      }
+      window.addEventListener('flutter-first-frame', done);
+      setTimeout(done, 8000);
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

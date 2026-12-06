@@ -1,0 +1,29 @@
+# Local Netlify metadata
+.netlify/
+.netlify
+
+# Local environment files (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Flutter / Dart build & tool artifacts
+build/
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+
+# IDE & editor files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
